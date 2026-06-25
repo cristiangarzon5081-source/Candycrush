@@ -1,0 +1,11 @@
+{
+  "appId": "com.kiro.candymatch",
+  "appName": "Candy Match",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#2b0a3d"
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

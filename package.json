@@ -1,0 +1,24 @@
+{
+  "name": "candy-match",
+  "version": "1.0.0",
+  "description": "Juego match-3 tipo Candy Crush para Android (web + Capacitor)",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node test/engine.test.mjs && node test/smoke.test.mjs",
+    "test:engine": "node test/engine.test.mjs",
+    "test:smoke": "node test/smoke.test.mjs",
+    "cap:add": "cap add android",
+    "cap:sync": "cap sync",
+    "cap:open": "cap open android"
+  },
+  "keywords": ["match-3", "candy", "game", "android", "capacitor"],
+  "license": "MIT",
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  }
+}
