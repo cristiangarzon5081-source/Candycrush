@@ -16,6 +16,7 @@ import {
   SPECIAL,
 } from './engine.js';
 import { candySvg } from './candies.js';
+import { audio } from './sound.js';
 
 const CLEAR_MS = 240;
 const FALL_MS = 320;
@@ -205,22 +206,30 @@ export class Board {
 
     const aSpecial = cellSpecial(this.grid[a.r][a.c]);
     const bSpecial = cellSpecial(this.grid[b.r][b.c]);
+    const bothSpecial = !!aSpecial && !!bSpecial;
     const bombInvolved = aSpecial === SPECIAL.BOMB || bSpecial === SPECIAL.BOMB;
 
     // Anima el intercambio visual
+    audio.playSwap();
     await this._animateSwap(a, b);
     // Aplica en modelo
     swapInPlace(this.grid, a, b);
     this._swapTilesRef(a, b);
 
     let initialClear = null;
-    if (bombInvolved) {
+    let isCombo = false;
+    if (bothSpecial) {
+      // ¡Combinación de dos caramelos especiales!
+      initialClear = this._specialComboClear(a, b);
+      isCombo = true;
+    } else if (bombInvolved) {
       initialClear = this._bombClearCells(a, b);
     }
 
-    const valid = free || bombInvolved || hasMatches(this.grid);
+    const valid = free || bothSpecial || bombInvolved || hasMatches(this.grid);
     if (!valid) {
       // Revertir
+      audio.playInvalid();
       await this._animateSwap(a, b);
       swapInPlace(this.grid, a, b);
       this._swapTilesRef(a, b);
@@ -231,9 +240,76 @@ export class Board {
     // Movimiento consumido
     if (this.cb.onMoveUsed) this.cb.onMoveUsed();
 
+    if (isCombo) {
+      audio.playCombo();
+      this._comboFlash();
+    }
+
     await this._resolveAndAnimate({ initialClear });
     this._setBusy(false);
     this._postMoveChecks();
+  }
+
+  // Celdas a limpiar al combinar DOS caramelos especiales.
+  _specialComboClear(a, b) {
+    const sA = cellSpecial(this.grid[a.r][a.c]);
+    const sB = cellSpecial(this.grid[b.r][b.c]);
+    const set = new Set();
+    const addRow = (r) => { if (r < 0 || r >= this.rows) return; for (let c = 0; c < this.cols; c++) set.add(`${r},${c}`); };
+    const addCol = (c) => { if (c < 0 || c >= this.cols) return; for (let r = 0; r < this.rows; r++) set.add(`${r},${c}`); };
+    const addBox = (cr, cc, rad) => {
+      for (let r = cr - rad; r <= cr + rad; r++)
+        for (let c = cc - rad; c <= cc + rad; c++)
+          if (r >= 0 && r < this.rows && c >= 0 && c < this.cols) set.add(`${r},${c}`);
+    };
+    const addAll = () => { for (let r = 0; r < this.rows; r++) addRow(r); };
+    const addColorOf = (pos) => {
+      const t = cellType(this.grid[pos.r][pos.c]);
+      for (let r = 0; r < this.rows; r++)
+        for (let c = 0; c < this.cols; c++)
+          if (cellType(this.grid[r][c]) === t) set.add(`${r},${c}`);
+    };
+
+    const isStriped = (s) => s === SPECIAL.STRIPED_H || s === SPECIAL.STRIPED_V;
+    const bombs = [sA, sB].filter((s) => s === SPECIAL.BOMB).length;
+
+    if (bombs === 2) {
+      addAll(); // bomba + bomba = tablero entero
+    } else if (bombs === 1) {
+      // bomba + (rayado/envuelto): limpia todo el color del otro + zona amplia
+      const other = sA === SPECIAL.BOMB ? b : a;
+      const bomb = sA === SPECIAL.BOMB ? a : b;
+      addColorOf(other);
+      addRow(bomb.r); addCol(bomb.c);
+      addBox(other.r, other.c, 1);
+    } else if (isStriped(sA) && isStriped(sB)) {
+      // rayado + rayado: cruz completa (fila + columna)
+      addRow(a.r); addCol(a.c); addRow(b.r); addCol(b.c);
+    } else if ((isStriped(sA) && sB === SPECIAL.WRAPPED) || (isStriped(sB) && sA === SPECIAL.WRAPPED)) {
+      // rayado + envuelto: cruz gruesa (3 filas + 3 columnas)
+      for (let d = -1; d <= 1; d++) { addRow(a.r + d); addCol(a.c + d); }
+    } else {
+      // envuelto + envuelto: gran explosión 5x5
+      addBox(a.r, a.c, 2);
+      addBox(b.r, b.c, 2);
+    }
+
+    set.add(`${a.r},${a.c}`);
+    set.add(`${b.r},${b.c}`);
+    return [...set].map((k) => {
+      const [r, c] = k.split(',').map(Number);
+      return { r, c };
+    });
+  }
+
+  // Efecto visual de destello al combinar especiales.
+  _comboFlash() {
+    const flash = document.createElement('div');
+    flash.className = 'combo-flash';
+    this.container.appendChild(flash);
+    this.container.classList.add('board-shake');
+    setTimeout(() => flash.remove(), 600);
+    setTimeout(() => this.container.classList.remove('board-shake'), 450);
   }
 
   // Calcula celdas a limpiar cuando se activa una bomba al intercambiar
@@ -273,8 +349,10 @@ export class Board {
     const result = resolve(this.grid, this.numTypes, this.rng, options);
     this.grid = result.grid;
 
+    let cascade = 0;
     for (const step of result.steps) {
-      await this._animateStep(step);
+      await this._animateStep(step, cascade);
+      cascade++;
     }
 
     if (result.score > 0 && this.cb.onScore) this.cb.onScore(result.score);
@@ -284,17 +362,26 @@ export class Board {
     return result;
   }
 
-  _animateStep(step) {
+  _animateStep(step, cascade = 0) {
     return new Promise(async (done) => {
       const createdKeys = new Set(step.created.map((s) => `${s.r},${s.c}`));
+
+      // --- Sonidos según lo ocurrido en este paso ---
+      const createdBomb = step.created.some((s) => s.special === SPECIAL.BOMB);
+      const createdOther = step.created.some((s) => s.special && s.special !== SPECIAL.BOMB);
+      if (createdBomb) audio.playBomb();        // caramelo de 5 en línea: sonido distinto
+      else if (createdOther) audio.playSpecialCreate();
+      if (step.cleared.length) audio.playMatch(cascade);
 
       // 1) Transforma los caramelos que se convierten en especiales
       for (const s of step.created) {
         const el = this.tiles[s.r][s.c];
         if (el) {
           el.innerHTML = candySvg({ type: s.type, special: s.special });
-          el.classList.add('born-special');
-          setTimeout(() => el && el.classList.remove('born-special'), 400);
+          el.classList.add('is-special', 'born-special');
+          this._fx(s.r, s.c, s.special === SPECIAL.BOMB ? 'fx-bomb' : 'fx-special');
+          const node = el;
+          setTimeout(() => node && node.classList.remove('born-special'), 500);
         }
       }
 
@@ -340,6 +427,16 @@ export class Board {
     });
   }
 
+  // Crea un efecto visual (anillo/destello) en una celda y lo elimina.
+  _fx(r, c, className) {
+    const fx = document.createElement('div');
+    fx.className = 'fx ' + className;
+    fx.style.setProperty('--r', r);
+    fx.style.setProperty('--c', c);
+    this.container.appendChild(fx);
+    setTimeout(() => fx.remove(), 600);
+  }
+
   // ------------------ COMPROBACIONES POST-MOVIMIENTO ------------------
   _postMoveChecks() {
     if (!hasPossibleMove(this.grid)) {
@@ -382,6 +479,7 @@ export class Board {
     this.container.classList.remove('booster-active');
     if (this.busy) return;
     this._setBusy(true);
+    audio.playMatch(0);
     const el = this.tiles[cell.r][cell.c];
     if (el) {
       el.classList.add('clearing');

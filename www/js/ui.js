@@ -4,12 +4,8 @@
 import { Game } from './game.js';
 import { getLevel, TOTAL_LEVELS, objectiveText, starsForScore } from './levels.js';
 import * as store from './storage.js';
-import {
-  SHOP_ITEMS,
-  COIN_PACKS,
-  buyItem,
-  buyCoinPack,
-} from './shop.js';
+import { SHOP_ITEMS, buyItem } from './shop.js';
+import { audio } from './sound.js';
 
 export class UI {
   constructor(root) {
@@ -40,17 +36,22 @@ export class UI {
     return el;
   }
 
-  // Cabecera con vidas y monedas (común a menús)
+  // Cabecera con vidas, monedas y ajuste de sonido (común a menús)
   _topBar() {
     const lives = store.getLives();
     const coins = store.getCoins();
+    const musicOn = audio.musicEnabled();
     return `
       <div class="topbar">
+        <button class="resource sound-res" id="res-sound" title="Música">
+          <span>${musicOn ? '🎵' : '🔇'}</span>
+        </button>
+        <span class="topbar-spacer"></span>
         <button class="resource lives-res" id="res-lives">
           <span>❤️</span><b>${lives}</b><span class="next-life" id="next-life"></span>
         </button>
         <button class="resource coins-res" id="res-coins">
-          <span>🪙</span><b>${coins.toLocaleString('es-ES')}</b><span class="plus">＋</span>
+          <span>🪙</span><b>${coins.toLocaleString('es-ES')}</b>
         </button>
       </div>`;
   }
@@ -58,8 +59,14 @@ export class UI {
   _wireTopBar(el) {
     const lifeBtn = el.querySelector('#res-lives');
     const coinBtn = el.querySelector('#res-coins');
+    const soundBtn = el.querySelector('#res-sound');
     if (lifeBtn) lifeBtn.addEventListener('click', () => this.showLives());
     if (coinBtn) coinBtn.addEventListener('click', () => this.showShop());
+    if (soundBtn)
+      soundBtn.addEventListener('click', () => {
+        const on = audio.toggleMusic();
+        soundBtn.querySelector('span').textContent = on ? '🎵' : '🔇';
+      });
     this._startLifeTimer(el);
   }
 
@@ -212,6 +219,7 @@ export class UI {
 
   // ------------------ VICTORIA ------------------
   showWin(level, res) {
+    audio.playWin();
     const reward = 20 + level.id * 5 + res.stars * 15;
     store.addCoins(reward);
     const unlockedNew = store.completeLevel(level.id, res.stars);
@@ -249,6 +257,7 @@ export class UI {
 
   // ------------------ DERROTA ------------------
   showLose(level, res) {
+    audio.playLose();
     const el = this._screen(
       `
       <div class="modal-backdrop">
@@ -339,18 +348,6 @@ export class UI {
       </div>`
     ).join('');
 
-    const packsHtml = COIN_PACKS.map(
-      (p) => `
-      <div class="shop-item coin-pack">
-        <span class="shop-icon">${p.icon}</span>
-        <div class="shop-info">
-          <b>${p.name}</b>
-          <small>${p.amount.toLocaleString('es-ES')} monedas</small>
-        </div>
-        <button class="btn btn-buy price" data-pack="${p.id}">${p.price}</button>
-      </div>`
-    ).join('');
-
     const el = this._screen(
       `
       ${this._topBar()}
@@ -360,11 +357,9 @@ export class UI {
         <span></span>
       </header>
       <div class="shop-list">
-        <h3 class="shop-section">Potenciadores y vidas</h3>
+        <h3 class="shop-section">Vidas y potenciadores</h3>
         ${itemsHtml}
-        <h3 class="shop-section">Monedas</h3>
-        ${packsHtml}
-        <p class="shop-note">Los paquetes de monedas se cobrarían con Google Play en la app de Android.</p>
+        <p class="shop-note">Gana monedas 🪙 completando niveles y consíguelas más rápido con más estrellas. ¡Aquí las cambias por vidas y potenciadores!</p>
       </div>
     `,
       'shop-screen'
@@ -378,20 +373,13 @@ export class UI {
         const item = SHOP_ITEMS.find((i) => i.id === btn.dataset.item);
         const r = buyItem(item);
         if (!r.ok) {
-          this._shopToast(el, 'Monedas insuficientes 🪙');
+          audio.playInvalid();
+          this._shopToast(el, 'Monedas insuficientes 🪙 — completa niveles para ganar más');
         } else {
+          audio.playClick();
           this._shopToast(el, '¡Comprado! ' + item.name);
           this._refreshShopResources(el);
         }
-      })
-    );
-
-    el.querySelectorAll('[data-pack]').forEach((btn) =>
-      btn.addEventListener('click', () => {
-        const pack = COIN_PACKS.find((p) => p.id === btn.dataset.pack);
-        buyCoinPack(pack);
-        this._shopToast(el, `+${pack.amount} monedas 🪙`);
-        this._refreshShopResources(el);
       })
     );
   }

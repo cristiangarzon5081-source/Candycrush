@@ -496,3 +496,112 @@ body {
   z-index: 60;
 }
 .shop-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+
+/* ============================================================
+   Mejoras visuales: caramelos especiales, efectos y sonido
+   ============================================================ */
+
+/* Brillo pulsante en caramelos especiales */
+.tile.is-special svg {
+  animation: special-glow 1.6s ease-in-out infinite;
+}
+@keyframes special-glow {
+  0%, 100% {
+    filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.35))
+            drop-shadow(0 0 4px rgba(255, 255, 255, 0.5));
+  }
+  50% {
+    filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.35))
+            drop-shadow(0 0 12px rgba(255, 255, 255, 0.95));
+  }
+}
+/* La bomba de color brilla con todos los colores */
+.tile.is-special svg.candy-bomb {
+  animation: bomb-glow 2s linear infinite;
+}
+@keyframes bomb-glow {
+  0%   { filter: drop-shadow(0 0 6px #ff4d6d); }
+  25%  { filter: drop-shadow(0 0 8px #ffd23f); }
+  50%  { filter: drop-shadow(0 0 8px #5fd35f); }
+  75%  { filter: drop-shadow(0 0 8px #4d9aff); }
+  100% { filter: drop-shadow(0 0 6px #b06dff); }
+}
+
+/* Brillo recorriendo las rayas */
+.stripe-shimmer { animation: shimmer 1.2s ease-in-out infinite; transform-origin: center; }
+@keyframes shimmer {
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 1; }
+}
+
+/* Transformación al nacer un caramelo especial (4+ en línea) */
+.tile.born-special svg { animation: born-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes born-pop {
+  0% { transform: scale(0.3) rotate(-40deg); }
+  45% { transform: scale(1.5) rotate(12deg); }
+  70% { transform: scale(0.9) rotate(-5deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+/* Efectos puntuales (anillos de explosión) posicionados en celda */
+.fx {
+  position: absolute;
+  width: calc(100% / var(--cols));
+  height: calc(100% / var(--rows));
+  transform: translate(calc(var(--c) * 100%), calc(var(--r) * 100%));
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  z-index: 6;
+}
+.fx::before {
+  content: '';
+  width: 60%;
+  height: 60%;
+  border-radius: 50%;
+}
+.fx-special::before {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.95), rgba(255, 210, 63, 0) 70%);
+  animation: fx-ring 0.55s ease-out forwards;
+}
+.fx-bomb::before {
+  width: 90%;
+  height: 90%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.95), rgba(255, 77, 109, 0.5) 40%, rgba(176, 109, 255, 0) 75%);
+  animation: fx-ring 0.6s ease-out forwards;
+}
+@keyframes fx-ring {
+  0% { transform: scale(0.2); opacity: 1; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+
+/* Destello de combinación de dos especiales */
+.combo-flash {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  background: radial-gradient(circle at center, rgba(255, 255, 255, 0.9), rgba(255, 210, 63, 0.5) 35%, rgba(176, 109, 255, 0) 75%);
+  pointer-events: none;
+  z-index: 8;
+  animation: combo-flash 0.6s ease-out forwards;
+}
+@keyframes combo-flash {
+  0% { opacity: 0; transform: scale(0.5); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.3); }
+}
+
+/* Sacudida del tablero en combos potentes */
+.board-shake { animation: board-shake 0.4s ease; }
+@keyframes board-shake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-5px, 3px); }
+  40% { transform: translate(5px, -3px); }
+  60% { transform: translate(-4px, -2px); }
+  80% { transform: translate(4px, 2px); }
+}
+
+/* Botón de sonido y separador en la barra superior */
+.topbar-spacer { flex: 1; }
+.sound-res { padding: 6px 12px; font-size: 18px; }

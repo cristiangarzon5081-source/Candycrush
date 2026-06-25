@@ -16,7 +16,7 @@ const DEFAULT_STATE = {
   maxLevelUnlocked: 1,
   starsByLevel: {}, // { "1": 3, "2": 1, ... }
   boosters: { hammer: 1, shuffle: 1, swap: 1 }, // inventario inicial
-  settings: { sound: true },
+  settings: { music: true, sfx: true },
 };
 
 let state = load();

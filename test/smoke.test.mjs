@@ -51,11 +51,13 @@ assert(root.querySelectorAll('.level-card').length === 30, 'muestra 30 niveles')
 assert(root.querySelector('.level-card:not(.locked)'), 'al menos el nivel 1 desbloqueado');
 
 console.log('\n== Tienda ==');
+store.addCoins(500);
 ui.showShop();
 assert(root.querySelectorAll('.shop-item').length >= 5, 'lista artículos de la tienda');
+assert(!root.querySelector('[data-pack]'), 'ya NO se venden packs de monedas con dinero real');
 const coinsBefore = store.getCoins();
-root.querySelector('[data-pack="coins_small"]').click();
-assert(store.getCoins() > coinsBefore, 'comprar pack de monedas aumenta el saldo');
+root.querySelector('[data-item="life_1"]').click();
+assert(store.getCoins() === coinsBefore - 25, 'comprar una vida descuenta monedas ganadas');
 
 console.log('\n== Iniciar nivel y jugar ==');
 store.refillLives();
@@ -92,6 +94,16 @@ assert(game.movesLeft === movesBefore - 1, 'el intercambio válido consume un mo
 assert(game.score > scoreBefore, 'el intercambio válido suma puntos (' + game.score + ')');
 assert(!engine.hasMatches(game.board.grid), 'tras resolver no quedan combinaciones');
 assert(root.querySelectorAll('#board .tile').length === game.level.rows * game.level.cols, 'el tablero sigue completo tras la cascada');
+
+console.log('\n== Combo de dos caramelos especiales ==');
+game.finished = false;
+const R = game.level.rows, C = game.level.cols;
+game.board.grid[0][0] = { type: 0, special: 'stripedH' };
+game.board.grid[0][1] = { type: 1, special: 'wrapped' };
+await game.board.trySwap({ r: 0, c: 0 }, { r: 0, c: 1 });
+await sleep(1800);
+assert(!engine.hasMatches(game.board.grid), 'tras el combo no quedan combinaciones pendientes');
+assert(root.querySelectorAll('#board .tile').length === R * C, 'el tablero sigue completo tras el combo especial');
 
 console.log('\n== Potenciador: barajar ==');
 store.addBooster('shuffle', 1);
